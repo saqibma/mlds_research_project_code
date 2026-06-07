@@ -1,0 +1,7 @@
+@"
+.idea/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+"@ | Out-File -Encoding utf8 .gitignore
