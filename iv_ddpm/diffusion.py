@@ -334,8 +334,13 @@ class Trainer:
         ckpt_dir = os.path.join(models_dir(), self.cfg.run_name)
         os.makedirs(ckpt_dir, exist_ok=True)
 
-        train_losses, val_losses, all_grad_norms = [], [], []
+        self.train_losses  = []   # stored as instance attrs so callers can
+        self.val_losses    = []   # access them after fit() returns
+        train_losses       = self.train_losses
+        val_losses         = self.val_losses
+        all_grad_norms     = []
         best_val = float('inf')
+        epochs_without_improvement = 0
 
         for epoch in range(1, self.cfg.epochs + 1):
             tr_loss, tr_comps, tr_norms = self.one_epoch(is_train=True)
@@ -354,6 +359,7 @@ class Trainer:
             # Save best EMA model
             if va_loss < best_val:
                 best_val = va_loss
+                epochs_without_improvement = 0
                 ckpt_path = os.path.join(ckpt_dir, "best_model.pt")
                 if self.trial is not None:
                     trial_dir = os.path.join(ckpt_dir, f"trial_{self.trial.number}")
@@ -361,8 +367,18 @@ class Trainer:
                     ckpt_path = os.path.join(trial_dir, "best_model.pt")
                 torch.save(self.ema_model.state_dict(), ckpt_path)
                 logging.info(f"  → Saved best EMA model (val {best_val:.4f})")
+            else:
+                epochs_without_improvement += 1
 
             self.scheduler.step(va_loss)
+
+            # Early stopping
+            if epochs_without_improvement >= self.cfg.early_stop_patience:
+                logging.info(
+                    f"Early stopping at epoch {epoch} "
+                    f"(no improvement for {self.cfg.early_stop_patience} epochs)"
+                )
+                break
 
             # Optuna integration
             if self.trial is not None:

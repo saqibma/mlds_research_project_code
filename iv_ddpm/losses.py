@@ -59,6 +59,11 @@ class ArbitragePenalties(nn.Module):
         self.ttm_conv.weight.data = ttm_k
         self.ttm_conv.weight.requires_grad_(False)
 
+        # Move all conv weights and the taus buffer to the target device.
+        # Without this, smile_conv and ttm_conv stay on CPU and cause a
+        # device mismatch when sigma_hat (on CUDA) is passed through them.
+        self.to(device)
+
     def forward(self, sigma: torch.Tensor):
         """
         Parameters

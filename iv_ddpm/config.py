@@ -21,8 +21,8 @@ class DDPMConfig:
     c_in:           int   = 4
     c_out:          int   = 1    # predicted v (v-parameterisation, see diffusion.py)
     n_scalars:      int   = 5    # dim(c^(k)): [m^S_r, m^L_r, m^S_σ, m^L_σ, r_vix]
-    enc_channels:   int   = 16   # C_l at encoder level
-    bottle_channels: int  = 32   # C_l at bottleneck
+    enc_channels:   int   = 16   # C_l at encoder level   (Table A.1 / Stage 1 best config)
+    bottle_channels: int  = 32   # C_l at bottleneck      (Table A.1 / Stage 1 best config)
     # d_emb = 24 (Table A.1): sinusoidal time-embedding dimension
     emb_dim:        int   = 24
 
@@ -56,6 +56,61 @@ class DDPMConfig:
     lambda_smile: float = 0.01
     lambda_ttm:   float = 0.01
 
-    # ── Evaluation ────────────────────────────────────────────────────────────
+    # ── Early stopping [extension] ───────────────────────────────────────────
+    early_stop_patience: int = 400   # stop after N epochs with no val improvement
     n_samples:   int = 100   # paper generates 100 surfaces per day (Section 6.2.2)
     plot_every:  int = 50    # epoch interval for diagnostic surface plots
+
+
+@dataclass
+class DDPMConfigAxial(DDPMConfig):
+    """
+    Stage 4 config — Hybrid U-Net with Axial Attention (RQ5).
+
+    Inherits all Stage 1 defaults.  Only the run_name and axial-attention
+    parameters change.  Every other hyperparameter is identical to the
+    Stage 1 baseline, ensuring a matched ablation that isolates the pure
+    attention contribution.
+    """
+    run_name:      str   = "iv_ddpm_axial_v3"
+
+    # attn_heads=2: divides enc_channels=16 cleanly (head_dim=8),
+    # halves param count vs V1's 4 heads.
+    attn_heads:   int   = 2
+    attn_dropout: float = 0.0
+
+
+@dataclass
+class DDPMConfigDiT(DDPMConfig):
+    """
+    Stage 5 config — Diffusion Transformer (RQ6).
+
+    Architecture comparison study: tests whether global self-attention
+    (DiT) offers benefits in distributional realism or term-structure
+    coherence over local convolution (U-Net baseline) on the 9x9 IV grid.
+
+    MAPE improvement is NOT expected (~5,440 training days vs ImageNet-scale
+    DiT training). The study characterises inductive bias tradeoffs between
+    convolutional and attention-based diffusion architectures.
+
+    Regularisation:
+      dit_dropout=0.1 and weight_decay=0.1 (set in Trainer via cfg)
+      to mitigate overfitting from the higher parameter count.
+      early_stop_patience reduced to 200 since DiT converges faster.
+
+    Parameters (d=48, 4 layers, 4 heads, mlp_ratio=3): ~174K
+    """
+    run_name:      str   = "iv_ddpm_dit"
+
+    # ── DiT architecture ──────────────────────────────────────────────────────
+    dit_d_model:    int   = 48    # token/embedding dimension
+    dit_n_layers:   int   = 4     # number of transformer blocks
+    dit_n_heads:    int   = 4     # attention heads (head_dim = 48/4 = 12)
+    dit_mlp_ratio:  int   = 3     # FFN hidden = d_model * mlp_ratio = 144
+    dit_dropout:    float = 0.1   # attention + FFN dropout
+    dit_patch_size: int   = 1     # 1x1 patches -> 81 tokens from 9x9 grid
+
+    # ── Regularisation overrides ──────────────────────────────────────────────
+    # weight_decay is passed to AdamW in Trainer; override from DDPMConfig
+    weight_decay:          float = 0.10   # was 0.0 in DDPMConfig
+    early_stop_patience:   int   = 200    # reduced from 400 — DiT needs less

@@ -3,10 +3,6 @@ Visualisation helpers.
 
 Every function saves the figure to disk, then returns the matplotlib Figure
 object so the caller (e.g. a Jupyter notebook) can call plt.show() itself.
-
-Typical notebook usage:
-    fig = plot_mape_timeseries_with_ci(...)
-    plt.show()
 """
 
 import os
